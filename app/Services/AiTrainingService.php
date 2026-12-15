@@ -24,38 +24,35 @@ final class AiTrainingService
 {
     public function eligibleRecords(bool $demo = false): Collection
     {
+        // Pick the newest snapshot FIRST: an older verified review must not
+        // remain eligible after a new review has been submitted.
         $records = AiTrainingRecord::query()
             ->with(['application', 'review'])
             ->where('is_synthetic', $demo)
             ->whereHas('application', fn ($query) => $query->where('is_synthetic', $demo))
-            ->whereHas('review', function ($query) use ($demo): void {
-                if ($demo) {
-                    $query->whereNull('reviewed_by');
-                } else {
-                    $query->whereNotNull('reviewed_by')
-                        ->whereNotNull('reviewed_at')
-                        ->where('verification_status', 'Verified')
-                        ->whereNotNull('verified_by')
-                        ->whereNotNull('verified_at')
-                        ->whereColumn('reviewed_by', '!=', 'verified_by');
-                }
-            })
             ->orderByDesc('id')
             ->get()
+            ->unique('beneficiary_application_id')
             ->filter(function (AiTrainingRecord $record) use ($demo): bool {
-                if ($demo) {
-                    return true;
-                }
                 if ($record->application === null || $record->review === null) {
                     return false;
                 }
-                if (! RealTrainingDataPolicy::eligibleApplication($record->application)) {
+                if ($demo) {
+                    return $record->review->reviewed_by === null;
+                }
+                $review = $record->review;
+                if (! RealTrainingDataPolicy::eligibleApplication($record->application)
+                    || $review->reviewed_by === null
+                    || $review->reviewed_at === null
+                    || $review->verified_by === null
+                    || $review->verified_at === null
+                    || $review->reviewed_by === $review->verified_by
+                    || $review->verification_status !== 'Verified') {
                     return false;
                 }
-                return $record->target_priority_level === $record->review->final_priority_level
-                    && strlen(trim((string) $record->review->reason)) >= 10;
+                return $record->target_priority_level === $review->final_priority_level
+                    && strlen(trim((string) $review->reason)) >= 10;
             })
-            ->unique('beneficiary_application_id')
             ->values();
 
         return $records;
