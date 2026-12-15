@@ -26,6 +26,16 @@ class AiModelManagementController extends Controller
                 ->where('is_approved', true)
                 ->where('is_active', true)
                 ->first(),
+            'sandboxAvailable' => app()->environment(['local', 'testing'])
+                && DB::connection()->getDriverName() === 'sqlite',
+            'sandboxModels' => app()->environment(['local', 'testing'])
+                ? AiModel::query()->where('is_demo', true)
+                    ->orderByDesc('trained_at')->limit(10)->get()
+                : collect(),
+            'activeSandboxModel' => app()->environment(['local', 'testing'])
+                ? AiModel::query()->where('is_demo', true)
+                    ->where('is_sandbox_approved', true)->where('is_active', true)->first()
+                : null,
         ]);
     }
 

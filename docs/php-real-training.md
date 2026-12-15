@@ -82,9 +82,18 @@ application approvals, and financial allocations do not change.
     php artisan db:seed --class=DemoAiTrainingSeeder
     php artisan ai:train-priority --demo
 
-These commands exist solely for local functional testing. Demo records
-and their generated labels are never real training examples. Demo and real
-models are stored separately and prediction modes cannot cross over.
+Alternatively, on **local SQLite** the Admin can use Dashboard -> AI Models ->
+ML Research Lab to generate 160 artificial cases and train both classifiers,
+review each candidate and explicitly authorize a **research-only** model.
+The experimental form accepts made-up household attributes and displays the
+result in the research lab; it never writes recommendations to real applications.
+
+An Admin research approval is **not** a genuine label verification, not an LGU
+policy approval and not external model validation. Generated records remain
+marked synthetic and have no reviewer identity. Research models require their
+own signed-off status and cannot be activated via the real-data model approval
+route. Demo records and real models are stored separately and cannot cross
+over to operational applicants.
 Python, scikit-learn, virtual environments, and .joblib artifacts are
 not required for native PHP training. Previous Python models must be retrained.
 

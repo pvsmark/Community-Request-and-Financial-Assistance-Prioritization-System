@@ -110,27 +110,27 @@ class AiPrioritizationWorkflowTest extends TestCase
     }
 
 
-    public function test_demo_seeder_creates_balanced_80_artificial_examples_and_is_idempotent(): void
+    public function test_research_seeder_creates_balanced_160_artificial_examples_and_is_idempotent(): void
     {
         $this->seed(DemoAiTrainingSeeder::class);
 
-        $this->assertDatabaseCount('ai_training_records', 80);
-        $this->assertSame(80, BeneficiaryApplication::where('is_synthetic', true)->count());
-        $this->assertSame(80, AiTrainingRecord::where('is_synthetic', true)->count());
-        $this->assertSame(80, HumanReviewDecision::whereNull('reviewed_by')->count());
+        $this->assertDatabaseCount('ai_training_records', 160);
+        $this->assertSame(160, BeneficiaryApplication::where('is_synthetic', true)->count());
+        $this->assertSame(160, AiTrainingRecord::where('is_synthetic', true)->count());
+        $this->assertSame(160, HumanReviewDecision::whereNull('reviewed_by')->count());
         $this->assertDatabaseHas('beneficiary_applications', [
             'email' => 'demo.ai.001@example.invalid',
             'is_synthetic' => true,
             'status' => 'Pending',
         ]);
         foreach (PriorityLevel::values() as $priorityLevel) {
-            $this->assertSame(20, AiTrainingRecord::where('target_priority_level', $priorityLevel)->count());
+            $this->assertSame(40, AiTrainingRecord::where('target_priority_level', $priorityLevel)->count());
         }
 
         // A second seed run updates the same demo records instead of duplicating them.
         $this->seed(DemoAiTrainingSeeder::class);
-        $this->assertDatabaseCount('ai_training_records', 80);
-        $this->assertSame(80, BeneficiaryApplication::where('is_synthetic', true)->count());
+        $this->assertDatabaseCount('ai_training_records', 160);
+        $this->assertSame(160, BeneficiaryApplication::where('is_synthetic', true)->count());
 
         // Production-mode training must not silently accept synthetic labels.
         $this->artisan('ai:train-priority')->assertExitCode(1);
@@ -172,7 +172,7 @@ class AiPrioritizationWorkflowTest extends TestCase
 
         $this->assertSame('Pending', $demo->fresh()->status);
         $this->assertDatabaseMissing('master_lists', ['beneficiary_application_id' => $demo->id]);
-        $this->assertDatabaseCount('ai_training_records', 80);
+        $this->assertDatabaseCount('ai_training_records', 160);
     }
 
     public function test_demo_model_mode_never_scores_a_real_application(): void

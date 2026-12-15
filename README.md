@@ -163,8 +163,7 @@ that has been independently verified by a different authorized Admin. Existing
    are included only after this independent verification.
 5. Use `php artisan ai:training-status` to inspect counts, and
    `php artisan ai:export-real-training` to export private deidentified JSONL.
-6. Once at least 100 distinct independently verified applications cover at
-   all four priority categories with at least ten examples per category,
+6. Once at least 100 distinct independently verified applications cover all four priority categories with at least ten examples per category,
    run `php artisan ai:train-priority` (no `--demo`).
 7. Compare holdout macro-F1, per-class recall, and accuracy. Do not enable
    operational recommendations until LGU policy owners validate rubric
@@ -187,9 +186,39 @@ no synthetic-data navigation in the staff workflow. If no reviewed real model
 is active, the system continues with its existing rule-based score. No
 model prediction approves, rejects, ranks allotment recipients, or transfers funds.
 
-For a *separate*, local-only functionality check, the existing
-`DemoAiTrainingSeeder` and `php artisan ai:train-priority --demo` are available.
-These are synthetic examples only, never real applicant data, and cannot
-satisfy the real-model training gate.
+### Admin-controlled machine-learning research lab (local SQLite only)
+
+You can train and **use both PHP classifiers immediately for experimental
+predictions without Python and without impersonating actual applicant reviews**:
+
+1. Run `php artisan migrate`, then `php artisan serve` and `npm run dev`.
+2. Sign in with the development Admin account and open
+   **Dashboard -> AI Models -> ML Research Lab**.
+3. Check the generated-data acknowledgement and click
+   **Generate 160 Cases and Train PHP Models**. This seeds 40 artificial
+   cases per priority level (160 total), then trains Decision Tree and
+   Random Forest. A repeat run updates the samples and trains a new version.
+4. Compare the holdout metrics, select a trained model, enter an Admin
+   research-use approval note and check both research-only acknowledgements.
+5. Use the **Run a hypothetical priority prediction** form to enter
+   invented income, household size, classification, employment and reason
+   length. The page shows the PHP algorithm's prediction and uncalibrated
+   class estimates. The Admin can pause the experiment at any time.
+
+The Admin's signoff authorizes **only the artificial-data experiment**, not
+an LGU priority assessment. No fabricated Admin, Staff, or LGU verification
+records are created. The lab is completely hidden in production environments,
+and its results are never attached to real beneficiaries, approvals, master
+lists or financial assistance. Existing real application screens are unchanged
+until a genuine independently validated real-data model is authorized.
+
+Equivalent local CLI data preparation (still requires Admin approval in the
+research lab before use):
+
+    php artisan db:seed --class=DemoAiTrainingSeeder
+    php artisan ai:train-priority --demo
+
+The generated examples cannot satisfy the genuine-label requirement.
+See `docs/php-real-training.md` for the separate real-data process.
 
 See [Real label collection and audit requirements](docs/php-real-training.md).

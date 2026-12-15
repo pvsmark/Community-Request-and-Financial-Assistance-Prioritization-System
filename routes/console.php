@@ -49,7 +49,7 @@ Artisan::command('ai:train-priority {--demo : Explicit local-only synthetic trai
             );
         }
         $this->warn($demo
-            ? 'SYNTHETIC ONLY: these metrics do not demonstrate real-world validity.'
+            ? 'SYNTHETIC ONLY. Models are inactive until Admin authorizes research use in AI Models. Metrics do not demonstrate real-world validity.'
             : 'Human-approved labels are necessary, but external validation and fairness review are still required before operational use.');
         return 0;
     } catch (\Throwable $exception) {

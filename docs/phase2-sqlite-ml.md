@@ -49,3 +49,22 @@ replace an approved model. The AI_ML_ENABLED flag must also be true.
 The generated synthetic dataset remains available for unit/integration
 testing with the --demo command. It never becomes a production dataset
 and cannot justify operational predictions for genuine applicants.
+
+## Admin research lab — immediately usable PHP classifiers
+
+For local SQLite development, run `php artisan migrate`, sign in as the
+development Admin, and open Dashboard -> AI Models -> ML Research Lab.
+
+After acknowledging that the dataset is invented, click
+**Generate 160 Cases and Train PHP Models**. It generates 40 artificial
+examples per priority class and trains PHP Decision Tree and Random Forest.
+
+The Admin selects a trained candidate, explicitly authorizes its
+**research-only** use, and enters a made-up household profile into the
+research prediction form. Model probabilities are uncalibrated and derived
+only from invented patterns, so this verifies functionality rather than
+real-world accuracy. No beneficiary application is scored or changed.
+
+In production environments the research-lab routes are unavailable. Real
+application recommendations still require validated human-reviewed data
+and separately approved real-world model deployment.

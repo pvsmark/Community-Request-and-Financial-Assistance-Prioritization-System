@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminApplicationController;
 use App\Http\Controllers\AiPriorityController;
 use App\Http\Controllers\AiModelManagementController;
+use App\Http\Controllers\AiSandboxController;
 use App\Http\Controllers\AllotmentController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AuditLogController;
@@ -66,6 +67,10 @@ Route::middleware(['auth', 'role:Admin,Staff'])->group(function () {
 
 Route::middleware(['auth', 'role:Admin'])->group(function () {
     Route::get('/ai/models', [AiModelManagementController::class, 'index'])->name('ai.models.index');
+    Route::post('/ai/models/research/prepare', [AiSandboxController::class, 'prepare'])->name('ai.research.prepare');
+    Route::post('/ai/models/research/predict', [AiSandboxController::class, 'predict'])->name('ai.research.predict');
+    Route::post('/ai/models/{model}/research/authorize', [AiSandboxController::class, 'authorize'])->name('ai.research.authorize');
+    Route::post('/ai/models/{model}/research/pause', [AiSandboxController::class, 'pause'])->name('ai.research.pause');
     Route::post('/ai/models/{model}/activate', [AiModelManagementController::class, 'activate'])->name('ai.models.activate');
     Route::post('/ai/models/{model}/deactivate', [AiModelManagementController::class, 'deactivate'])->name('ai.models.deactivate');
     Route::post('/applications/{application}/priority-review/{review}/verify', [AiPriorityController::class, 'verify'])

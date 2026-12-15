@@ -30,6 +30,8 @@ final class AiModelInferenceService
             ->where('is_active', true);
         if (! $demo) {
             $modelQuery->where('is_approved', true);
+        } else {
+            $modelQuery->where('is_sandbox_approved', true);
         }
 
         $model = $modelQuery->latest('trained_at')->first();

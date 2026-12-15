@@ -18,9 +18,16 @@ class AiModel extends Model
             'is_active' => 'boolean',
             'is_demo' => 'boolean',
             'is_approved' => 'boolean',
+            'is_sandbox_approved' => 'boolean',
+            'sandbox_approved_at' => 'datetime',
             'approved_at' => 'datetime',
             'trained_at' => 'datetime',
         ];
+    }
+
+    public function sandboxApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sandbox_approved_by');
     }
 
     public function approver(): BelongsTo

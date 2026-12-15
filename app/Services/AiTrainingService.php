@@ -241,9 +241,9 @@ final class AiTrainingService
         DB::transaction(function () use ($records, $results, $selected, $demo, $version): void {
             // Candidate real models are never deployed by the training command.
             // Preserve any previously reviewed active real model until Admin authorizes a replacement.
-            if ($demo) {
-                AiModel::query()->where('is_demo', true)->where('is_active', true)->update(['is_active' => false]);
-            }
+            // Retraining produces an inactive candidate for BOTH data sources.
+            // A previously authorized sandbox or real model keeps running until
+            // an Admin explicitly selects its replacement.
             foreach ($results as $model) {
                 AiModel::create([
                     'model_type' => $model['model_type'],
@@ -255,7 +255,8 @@ final class AiTrainingService
                     'validation_count' => $model['validation_count'],
                     'is_demo' => $demo,
                     'is_approved' => false,
-                    'is_active' => $demo && $model['model_type'] === $selected,
+                    'is_sandbox_approved' => false,
+                    'is_active' => false,
                     'trained_at' => now(),
                 ]);
             }

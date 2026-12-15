@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AiModel;
 use App\Models\BeneficiaryApplication;
+use App\Models\User;
 use App\Services\AiFeatureExtractor;
 use App\Services\AiModelInferenceService;
 use App\Services\AiTrainingService;
@@ -17,6 +18,7 @@ class PhpMlTrainingWorkflowTest extends TestCase
 
     public function test_php_decision_tree_and_forest_train_and_infer_only_in_demo_mode(): void
     {
+        $this->seed();
         $this->seed(DemoAiTrainingSeeder::class);
         $files = [];
 
@@ -31,6 +33,8 @@ class PhpMlTrainingWorkflowTest extends TestCase
             $this->assertDatabaseCount('ai_models', 2);
             foreach (AiModel::all() as $model) {
                 $this->assertTrue($model->is_demo);
+                $this->assertFalse($model->is_active, 'Training must not auto-activate models.');
+                $this->assertFalse($model->is_sandbox_approved);
                 $this->assertStringEndsWith('.json', $model->model_file);
                 $file = storage_path('app/private/ml/models/' . $model->model_file);
                 $files[] = $file;
@@ -40,6 +44,28 @@ class PhpMlTrainingWorkflowTest extends TestCase
             config()->set('ai.enabled', true);
             config()->set('ai.demo_mode', true);
             $application = BeneficiaryApplication::where('is_synthetic', true)->firstOrFail();
+
+            try {
+                app(AiModelInferenceService::class)->recommend(
+                    $application,
+                    app(AiFeatureExtractor::class)
+                );
+                $this->fail('An unapproved synthetic model cannot serve predictions.');
+            } catch (\RuntimeException $exception) {
+                $this->assertStringContainsString('Train a PHP demo model', $exception->getMessage());
+            }
+
+            $admin = User::where('email', 'admin@example.test')->firstOrFail();
+            $modelToAuthorize = AiModel::where('is_demo', true)->firstOrFail();
+            $this->actingAs($admin)->post(route('ai.research.authorize', $modelToAuthorize), [
+                'acknowledge_generated_labels' => 1,
+                'acknowledge_research_only' => 1,
+                'sandbox_approval_note' => 'Admin explicitly authorizes only software research using artificial training records.',
+            ])->assertRedirect(route('ai.models.index'));
+
+            $this->assertTrue($modelToAuthorize->fresh()->is_active);
+            $this->assertTrue($modelToAuthorize->fresh()->is_sandbox_approved);
+            $this->assertFalse($modelToAuthorize->fresh()->is_approved);
 
             $prediction = app(AiModelInferenceService::class)->recommend(
                 $application,
