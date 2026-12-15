@@ -17,8 +17,9 @@ Commands:
 Only verified, non-synthetic, real applicant labels enter operational
 training. Sample accounts and generated demo data are not real labels.
 At least 100 distinct independently verified cases are required by the
-default real-data training gate; collect adequate representation across
-all priority categories before considering deployment.
+default real-data training gate, spanning all four priority levels with
+at least ten cases per level. This is a minimum software gate, not
+proof of statistical adequacy; collect a representative sample.
 
 See [real label collection, verification and governance](php-real-training.md).
 

@@ -142,8 +142,17 @@ final class AiTrainingService
         }
 
         $counts = $records->countBy('target_priority_level');
-        if ($counts->count() < 2 || $counts->contains(fn ($count) => $count < 4)) {
-            throw new RuntimeException('At least two priority levels with four verified examples per represented class are required.');
+        if ($demo) {
+            if ($counts->count() < 2 || $counts->contains(fn ($count) => $count < 4)) {
+                throw new RuntimeException('Synthetic tests require at least two classes, four examples per represented class.');
+            }
+        } else {
+            // All four classes must be represented for operational four-level ranking.
+            $expected = PriorityLevel::values();
+            if ($counts->count() !== count($expected)
+                || collect($expected)->contains(fn ($label) => ($counts[$label] ?? 0) < 10)) {
+                throw new RuntimeException('Real training requires all four priority levels and at least ten verified examples per level.');
+            }
         }
 
         $groups = [];

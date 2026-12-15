@@ -46,11 +46,11 @@ and no assumed labels. Never commit a filled worksheet or private export.
     php artisan ai:train-priority
 
 The normal command requires at least 100 distinct independently verified
-real cases, with at least two represented classes and four verified examples
-per represented class. This is a conservative *software minimum*, not
-proof of statistically sufficient or unbiased training data. For genuine
-four-class deployment, collect substantial, representative records in
-**all four** categories and conduct external validation.
+real cases, covering all four priority classes and at least ten independently
+verified examples per class. This is a conservative *software minimum*, not
+proof of statistically sufficient or unbiased training data. Collect
+substantial representative data in **all four** categories and validate
+externally before operational use.
 
 Training evaluates both a native PHP Classification Tree (CART/Gini) and
 a bootstrap Random Forest using a disjoint stratified ~25% holdout,

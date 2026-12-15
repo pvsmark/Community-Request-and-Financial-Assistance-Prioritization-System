@@ -84,7 +84,9 @@
         <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
     @if(! $application->is_synthetic)
-    @if(auth()->user()->hasRole('Admin') && $latestPriorityReview
+    @if(auth()->user()->hasRole('Admin')
+        && \App\Services\RealTrainingDataPolicy::eligibleApplication($application)
+        && $latestPriorityReview
         && $latestPriorityReview->verification_status === 'Pending'
         && $latestPriorityReview->reviewed_by !== auth()->id())
         <div class="note">

@@ -164,8 +164,8 @@ that has been independently verified by a different authorized Admin. Existing
 5. Use `php artisan ai:training-status` to inspect counts, and
    `php artisan ai:export-real-training` to export private deidentified JSONL.
 6. Once at least 100 distinct independently verified applications cover at
-   least two priority labels with at least four examples in each present
-   category, run `php artisan ai:train-priority` (no `--demo`).
+   all four priority categories with at least ten examples per category,
+   run `php artisan ai:train-priority` (no `--demo`).
 7. Compare holdout macro-F1, per-class recall, and accuracy. Do not enable
    operational recommendations until LGU policy owners validate rubric
    consistency, subgroup fairness, representativeness and external results.
