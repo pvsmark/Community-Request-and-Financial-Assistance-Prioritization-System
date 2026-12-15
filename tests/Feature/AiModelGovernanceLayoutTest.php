@@ -68,7 +68,7 @@ class AiModelGovernanceLayoutTest extends TestCase
         $response->assertOk()
             ->assertSee('aria-label="Portal navigation"', false)
             ->assertSee('overscroll-behavior:contain')
-            ->assertSee('.sidebar>form{flex:0 0 auto')
+            ->assertSee('.sidebar>form{flex:0 0 auto', false)
             ->assertSee('Logout');
     }
 }
