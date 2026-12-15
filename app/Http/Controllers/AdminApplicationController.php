@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\AiModel;
 use App\Models\BeneficiaryApplication;
 use App\Models\Classification;
 use App\Models\MasterList;
@@ -20,10 +21,9 @@ class AdminApplicationController extends Controller
 {
     public function index(Request $request)
     {
-        // Real applications remain the default view; demo examples are explicitly opt-in.
-        $demoView = app()->environment(['local', 'testing']) && $request->boolean('demo');
+        // Only genuine applications appear in normal operations; query parameters cannot reveal demo fixtures.
         $query = BeneficiaryApplication::with('classification', 'reviewer', 'latestPriorityReview')
-            ->where('is_synthetic', $demoView);
+            ->where('is_synthetic', false);
 
         $query->when($request->search, function ($q, $search) {
             $q->where(function ($nested) use ($search) {
@@ -40,18 +40,24 @@ class AdminApplicationController extends Controller
         return view('applications.index', [
             'applications' => $query->latest()->paginate(10)->withQueryString(),
             'classifications' => Classification::orderBy('name')->get(),
-            'barangays' => BeneficiaryApplication::select('barangay')->distinct()->orderBy('barangay')->pluck('barangay'),
+            'barangays' => BeneficiaryApplication::where('is_synthetic', false)
+                ->select('barangay')->distinct()->orderBy('barangay')->pluck('barangay'),
         ]);
     }
 
     public function show(BeneficiaryApplication $application, AiPrioritizationService $scoring)
     {
+        abort_if($application->is_synthetic, 404);
         $application->load('classification', 'reviewer', 'masterList');
 
         return view('applications.show', [
             'application' => $application,
             'score' => $scoring->scoreApplication($application),
-            'mlRecommendation' => $application->aiPriorityRecommendations()->with('model')->latest('generated_at')->first(),
+            'mlRecommendation' => $application->aiPriorityRecommendations()
+                ->whereHas('model', fn ($query) => $query->where('is_demo', false)->where('is_approved', true))
+                ->with('model')->latest('generated_at')->first(),
+            'activeRealModel' => AiModel::query()
+                ->where('is_demo', false)->where('is_approved', true)->where('is_active', true)->exists(),
             'latestPriorityReview' => $application->humanReviewDecisions()->with('reviewer')->latest('reviewed_at')->first(),
         ]);
     }
@@ -169,6 +175,7 @@ class AdminApplicationController extends Controller
 
     public function document(BeneficiaryApplication $application)
     {
+        abort_if($application->is_synthetic, 404);
         abort_unless($application->supporting_document && Storage::exists($application->supporting_document), 404);
 
         return Storage::download($application->supporting_document);

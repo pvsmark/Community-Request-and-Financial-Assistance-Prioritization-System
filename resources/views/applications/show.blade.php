@@ -43,7 +43,7 @@
             </div>
         @endif
         <p><strong>Predicted priority level:</strong> {{ $mlRecommendation->predicted_priority_level }}</p>
-        <p><strong>Model confidence:</strong> {{ number_format((float) $mlRecommendation->confidence * 100, 1) }}% (model probability, not a guarantee)</p>
+        <p><strong>Estimated class probability:</strong> {{ number_format((float) $mlRecommendation->confidence * 100, 1) }}% (uncalibrated; not a reliability guarantee)</p>
         <p><strong>Algorithm:</strong> {{ str_replace('_', ' ', ucwords($mlRecommendation->model?->model_type ?? 'Unknown', '_')) }}</p>
         <p><strong>Holdout accuracy:</strong> {{ number_format((float) $mlRecommendation->model?->accuracy * 100, 1) }}%
         | <strong>Macro F1:</strong> {{ number_format((float) $mlRecommendation->model?->macro_f1, 3) }}</p>

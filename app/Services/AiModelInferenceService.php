@@ -18,26 +18,26 @@ final class AiModelInferenceService
             throw new RuntimeException('ML inference is disabled pending model and label validation.');
         }
 
-        $demo = (bool) config('ai.demo_mode', false);
-        if ($demo && ! app()->environment(['local', 'testing'])) {
-            throw new RuntimeException('Synthetic predictions may only run in local/testing environments.');
-        }
-        if ($demo !== (bool) $application->is_synthetic) {
-            throw new RuntimeException($demo
-                ? 'Demo models can predict only on synthetic applications.'
-                : 'Real application predictions cannot use synthetic models or samples.');
+        // Production applications always use real, independently reviewed models.
+        // The synthetic path exists solely for internal automated functionality tests.
+        $demo = (bool) $application->is_synthetic;
+        if ($demo && (! config('ai.demo_mode') || ! app()->environment(['local', 'testing']))) {
+            throw new RuntimeException('Synthetic model inference is restricted to internal test mode.');
         }
 
-        $model = AiModel::query()
+        $modelQuery = AiModel::query()
             ->where('is_demo', $demo)
-            ->where('is_active', true)
-            ->latest('trained_at')
-            ->first();
+            ->where('is_active', true);
+        if (! $demo) {
+            $modelQuery->where('is_approved', true);
+        }
+
+        $model = $modelQuery->latest('trained_at')->first();
 
         if (! $model) {
             throw new RuntimeException($demo
                 ? 'Train a PHP demo model with php artisan ai:train-priority --demo.'
-                : 'No verified real-data PHP model is active. Collect verified labels and train first.');
+                : 'No reviewed model has been authorized for advisory use. See AI Model Governance.');
         }
 
         if (! preg_match('/\A(?:decision_tree|random_forest)_[A-Za-z0-9_]+_(?:real|demo)\.json\z/D', $model->model_file)) {

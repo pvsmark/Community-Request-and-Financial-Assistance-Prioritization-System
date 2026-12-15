@@ -23,6 +23,8 @@ class AiPriorityController extends Controller
         AiModelInferenceService $models,
         AiFeatureExtractor $extractor
     ): RedirectResponse {
+        abort_if($application->is_synthetic, 404);
+
         try {
             $models->recommend($application, $extractor);
         } catch (RuntimeException $exception) {

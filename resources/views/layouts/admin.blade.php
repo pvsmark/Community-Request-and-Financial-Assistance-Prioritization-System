@@ -37,6 +37,7 @@
         ];
         if (auth()->user()?->role?->name === 'Admin') {
             $links = array_merge($links, [
+                ['AI Models', 'ai.models.index', 'ai.models.*', 'analytics'],
                 ['Users', 'users.index', 'users.*', 'users'],
                 ['Settings', 'settings.index', 'settings.*', 'settings'],
                 ['Audit Logs', 'audit.logs.index', 'audit.logs.*', 'audit'],

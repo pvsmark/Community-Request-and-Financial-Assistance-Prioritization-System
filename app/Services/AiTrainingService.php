@@ -239,7 +239,11 @@ final class AiTrainingService
         $selected = $results[0]['model_type'];
 
         DB::transaction(function () use ($records, $results, $selected, $demo, $version): void {
-            AiModel::query()->where('is_demo', $demo)->where('is_active', true)->update(['is_active' => false]);
+            // Candidate real models are never deployed by the training command.
+            // Preserve any previously reviewed active real model until Admin authorizes a replacement.
+            if ($demo) {
+                AiModel::query()->where('is_demo', true)->where('is_active', true)->update(['is_active' => false]);
+            }
             foreach ($results as $model) {
                 AiModel::create([
                     'model_type' => $model['model_type'],
@@ -250,7 +254,8 @@ final class AiTrainingService
                     'training_count' => $model['training_count'],
                     'validation_count' => $model['validation_count'],
                     'is_demo' => $demo,
-                    'is_active' => $model['model_type'] === $selected,
+                    'is_approved' => false,
+                    'is_active' => $demo && $model['model_type'] === $selected,
                     'trained_at' => now(),
                 ]);
             }

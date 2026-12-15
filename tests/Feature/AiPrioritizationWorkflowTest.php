@@ -153,7 +153,11 @@ class AiPrioritizationWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('applications.index', ['demo' => 1]))
             ->assertOk()
-            ->assertSee('Synthetic Demo 001');
+            ->assertDontSee('Synthetic Demo 001');
+
+        $this->actingAs($admin)
+            ->get(route('applications.show', $demo))
+            ->assertNotFound();
 
         $this->actingAs($admin)
             ->post(route('applications.approve', $demo))

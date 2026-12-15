@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminApplicationController;
 use App\Http\Controllers\AiPriorityController;
+use App\Http\Controllers\AiModelManagementController;
 use App\Http\Controllers\AllotmentController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AuditLogController;
@@ -64,6 +65,9 @@ Route::middleware(['auth', 'role:Admin,Staff'])->group(function () {
 });
 
 Route::middleware(['auth', 'role:Admin'])->group(function () {
+    Route::get('/ai/models', [AiModelManagementController::class, 'index'])->name('ai.models.index');
+    Route::post('/ai/models/{model}/activate', [AiModelManagementController::class, 'activate'])->name('ai.models.activate');
+    Route::post('/ai/models/{model}/deactivate', [AiModelManagementController::class, 'deactivate'])->name('ai.models.deactivate');
     Route::post('/applications/{application}/priority-review/{review}/verify', [AiPriorityController::class, 'verify'])
         ->name('applications.priority-review.verify');
     Route::resource('users', UserController::class);
