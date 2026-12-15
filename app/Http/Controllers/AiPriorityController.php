@@ -38,6 +38,11 @@ class AiPriorityController extends Controller
         BeneficiaryApplication $application,
         AiFeatureExtractor $extractor
     ): RedirectResponse {
+        if ($application->is_synthetic) {
+            return redirect()->route('applications.show', $application)
+                ->with('info', 'Synthetic demo records cannot be assigned real human-review labels.');
+        }
+
         $data = $request->validate([
             'priority_level' => ['required', Rule::in(PriorityLevel::values())],
             'reason' => ['required', 'string', 'min:10', 'max:2000'],

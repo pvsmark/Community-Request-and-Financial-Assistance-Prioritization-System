@@ -13,13 +13,26 @@ use Throwable;
 class AiTrainingService
 {
     /**
-     * Train using the latest explicit human label for each application.
-     * Existing approval status, seeded rule scores and personal data are excluded.
+     * Normal mode trains ONLY from real human-reviewed, non-synthetic records.
+     * Demo mode is an explicit local-only opt-in and never mixes with real labels.
      */
-    public function train(): array
+    public function train(bool $demo = false): array
     {
-        $records = AiTrainingRecord::query()
-            ->orderByDesc('id')
+        if ($demo && ! app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Synthetic training is permitted only in local/testing environments.');
+        }
+
+        $query = AiTrainingRecord::query()
+            ->where('is_synthetic', $demo)
+            ->whereHas('application', fn ($application) => $application->where('is_synthetic', $demo));
+
+        if ($demo) {
+            $query->whereHas('review', fn ($review) => $review->whereNull('reviewed_by'));
+        } else {
+            $query->whereHas('review', fn ($review) => $review->whereNotNull('reviewed_by'));
+        }
+
+        $records = $query->orderByDesc('id')
             ->get()
             ->unique('beneficiary_application_id')
             ->values();
@@ -27,7 +40,9 @@ class AiTrainingService
         $minimum = max(20, (int) config('ai.min_training_records'));
         if ($records->count() < $minimum) {
             throw new RuntimeException(
-                "Not enough human-labelled examples: {$records->count()} available; {$minimum} required."
+                ($demo
+                    ? "Not enough synthetic demo examples: {$records->count()} available; {$minimum} required. Run php artisan db:seed --class=DemoAiTrainingSeeder."
+                    : "Not enough human-labelled examples: {$records->count()} available; {$minimum} required.")
             );
         }
 
@@ -104,7 +119,7 @@ class AiTrainingService
                 throw new RuntimeException('Both required algorithms must be trained.');
             }
 
-            DB::transaction(function () use ($models, $selected, $version, $records, $directory): void {
+            DB::transaction(function () use ($models, $selected, $version, $records, $directory, $demo): void {
                 foreach ($models as $model) {
                     $filename = $model['model_file'] ?? '';
                     if (! is_string($filename) ||
@@ -114,7 +129,7 @@ class AiTrainingService
                     }
                 }
 
-                AiModel::query()->where('is_active', true)->update(['is_active' => false]);
+                AiModel::query()->where('is_demo', $demo)->where('is_active', true)->update(['is_active' => false]);
                 foreach ($models as $model) {
                     AiModel::create([
                         'model_type' => $model['model_type'],
@@ -125,6 +140,7 @@ class AiTrainingService
                         'training_count' => $model['training_count'],
                         'validation_count' => $model['validation_count'],
                         'is_active' => $model['model_type'] === $selected,
+                        'is_demo' => $demo,
                         'trained_at' => now(),
                     ]);
                 }

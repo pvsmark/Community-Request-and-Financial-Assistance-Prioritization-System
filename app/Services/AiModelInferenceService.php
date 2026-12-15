@@ -18,9 +18,27 @@ class AiModelInferenceService
             throw new RuntimeException('ML inference is disabled. Train and validate a model, then set AI_ML_ENABLED=true.');
         }
 
-        $model = AiModel::query()->where('is_active', true)->latest('trained_at')->first();
+        $demoMode = (bool) config('ai.demo_mode', false);
+
+        if ($demoMode && ! app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Synthetic demo predictions are permitted only in local/testing environments.');
+        }
+
+        if ($demoMode !== (bool) $application->is_synthetic) {
+            throw new RuntimeException($demoMode
+                ? 'Demo model predictions are restricted to synthetic sample applications.'
+                : 'Synthetic applications cannot be scored using operational models.');
+        }
+
+        $model = AiModel::query()
+            ->where('is_demo', $demoMode)
+            ->where('is_active', true)
+            ->latest('trained_at')
+            ->first();
         if (! $model) {
-            throw new RuntimeException('No trained priority model is active. Run php artisan ai:train-priority.');
+            throw new RuntimeException($demoMode
+                ? 'No active synthetic demo model. Run php artisan ai:train-priority --demo.'
+                : 'No real human-labelled priority model is active. Run php artisan ai:train-priority.');
         }
 
         if (! preg_match('/\A[A-Za-z0-9_-]+\.joblib\z/D', $model->model_file)) {

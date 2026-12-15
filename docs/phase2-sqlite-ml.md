@@ -92,3 +92,53 @@ shows the existing rule-based score; no fake prediction is generated.
 
 Do not merge into production or enable automatic financial decisions without human
 validation, bias assessment, clear stakeholder-approved criteria, and audit review.
+
+
+## Synthetic data for local development (not real training data)
+
+The normal training command deliberately rejects automatic demo labels. To test
+the complete Python/Laravel flow without real human-labeled applications,
+run these commands on the Phase 2 branch in Git Bash:
+
+    php artisan migrate
+    php artisan db:seed --class=DemoAiTrainingSeeder
+    php artisan ai:train-priority --demo
+
+The seeder is **explicitly invoked only** and restricted to local/testing SQLite.
+It creates or refreshes 80 fabricated, clearly marked Pending applications:
+20 Very High, 20 High, 20 Moderate, and 20 Low. Their email addresses end in
+@example.invalid. The application, training record, and resulting model each
+carry machine-readable synthetic/demo provenance flags. Generated labels have
+no reviewer ID and are explicitly *not* human-reviewed. Re-running the seeder
+does not duplicate the 80 demo applications.
+
+Synthetic training is allowed only with the explicit --demo switch.
+Without that switch, ai:train-priority only uses non-synthetic records
+with genuine reviewer IDs. Models from these two sources are stored separately
+and only the currently selected mode's model is activated.
+
+To test demo predictions after training, edit .env:
+
+    AI_ML_ENABLED=true
+    AI_ML_DEMO_MODE=true
+    AI_PYTHON_EXECUTABLE=python
+
+Then run php artisan optimize:clear. In the browser choose
+Applications -> View synthetic demo applications for ML testing -> View.
+Click "Generate Advisory ML Recommendation" on a synthetic application.
+The UI clearly marks these results as synthetic and does not allow these
+samples to be approved, rejected, or entered into real human review.
+
+To leave demo mode:
+
+    AI_ML_ENABLED=false
+    AI_ML_DEMO_MODE=false
+
+Then run php artisan optimize:clear again. Normal applications are the default
+list; demo examples appear only through the development-only demo view.
+
+Do not publish synthetic model accuracy as real-world performance. The
+artificial cohort has deliberately easy relationships between attributes
+and labels. This validates software functionality, **not** eligibility,
+fairness, model generalization, or effectiveness for public assistance.
+No production operations or actual assistance decisions may use demo models.

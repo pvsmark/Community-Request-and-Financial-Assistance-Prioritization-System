@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\PriorityLevel;
 use App\Models\AiTrainingRecord;
+use App\Models\AiModel;
+use App\Models\HumanReviewDecision;
+use Database\Seeders\DemoAiTrainingSeeder;
 use App\Models\BeneficiaryApplication;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,6 +24,9 @@ class AiPrioritizationWorkflowTest extends TestCase
         $this->assertTrue(Schema::hasTable('human_review_decisions'));
         $this->assertTrue(Schema::hasTable('ai_training_records'));
         $this->assertSame(['Low', 'Moderate', 'High', 'Very High'], PriorityLevel::values());
+        $this->assertTrue(Schema::hasColumn('beneficiary_applications', 'is_synthetic'));
+        $this->assertTrue(Schema::hasColumn('ai_training_records', 'is_synthetic'));
+        $this->assertTrue(Schema::hasColumn('ai_models', 'is_demo'));
     }
 
     public function test_staff_can_save_a_human_priority_label_without_approving_the_application(): void
@@ -102,4 +108,83 @@ class AiPrioritizationWorkflowTest extends TestCase
         $this->artisan('ai:train-priority')->assertExitCode(1);
         $this->assertDatabaseCount('ai_models', 0);
     }
+
+
+    public function test_demo_seeder_creates_balanced_80_artificial_examples_and_is_idempotent(): void
+    {
+        $this->seed(DemoAiTrainingSeeder::class);
+
+        $this->assertDatabaseCount('ai_training_records', 80);
+        $this->assertSame(80, BeneficiaryApplication::where('is_synthetic', true)->count());
+        $this->assertSame(80, AiTrainingRecord::where('is_synthetic', true)->count());
+        $this->assertSame(80, HumanReviewDecision::whereNull('reviewed_by')->count());
+        $this->assertDatabaseHas('beneficiary_applications', [
+            'email' => 'demo.ai.001@example.invalid',
+            'is_synthetic' => true,
+            'status' => 'Pending',
+        ]);
+        foreach (PriorityLevel::values() as $priorityLevel) {
+            $this->assertSame(20, AiTrainingRecord::where('target_priority_level', $priorityLevel)->count());
+        }
+
+        // A second seed run updates the same demo records instead of duplicating them.
+        $this->seed(DemoAiTrainingSeeder::class);
+        $this->assertDatabaseCount('ai_training_records', 80);
+        $this->assertSame(80, BeneficiaryApplication::where('is_synthetic', true)->count());
+
+        // Production-mode training must not silently accept synthetic labels.
+        $this->artisan('ai:train-priority')->assertExitCode(1);
+        $this->assertDatabaseCount('ai_models', 0);
+    }
+
+    public function test_demo_applications_are_hidden_from_real_list_and_cannot_be_approved(): void
+    {
+        $this->seed();
+        $this->seed(DemoAiTrainingSeeder::class);
+
+        $admin = User::where('email', 'admin@example.test')->firstOrFail();
+        $demo = BeneficiaryApplication::where('is_synthetic', true)->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get(route('applications.index'))
+            ->assertOk()
+            ->assertDontSee('Synthetic Demo 001');
+
+        $this->actingAs($admin)
+            ->get(route('applications.index', ['demo' => 1]))
+            ->assertOk()
+            ->assertSee('Synthetic Demo 001');
+
+        $this->actingAs($admin)
+            ->post(route('applications.approve', $demo))
+            ->assertSessionHas('info');
+
+        $this->actingAs($admin)
+            ->post(route('applications.priority-review', $demo), [
+                'priority_level' => 'High',
+                'reason' => 'Attempted manual label of a synthetic record.',
+            ])
+            ->assertSessionHas('info');
+
+        $this->assertSame('Pending', $demo->fresh()->status);
+        $this->assertDatabaseMissing('master_lists', ['beneficiary_application_id' => $demo->id]);
+        $this->assertDatabaseCount('ai_training_records', 80);
+    }
+
+    public function test_demo_model_mode_never_scores_a_real_application(): void
+    {
+        $this->seed();
+        config()->set('ai.enabled', true);
+        config()->set('ai.demo_mode', true);
+
+        $admin = User::where('email', 'admin@example.test')->firstOrFail();
+        $application = BeneficiaryApplication::where('is_synthetic', false)->firstOrFail();
+
+        $this->actingAs($admin)
+            ->post(route('applications.ai-recommend', $application))
+            ->assertSessionHas('info');
+
+        $this->assertDatabaseCount('ai_priority_recommendations', 0);
+    }
+
 }

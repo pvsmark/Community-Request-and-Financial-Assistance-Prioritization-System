@@ -2,6 +2,15 @@
 @section('title', 'Applications')
 @section('content')
 <x-page-header title="Beneficiary Applications" subtitle="Review public submissions" />
+@if(app()->environment(['local', 'testing']))
+    <p class="muted">
+        @if(request()->boolean('demo'))
+            Viewing synthetic demo records only. <a href="{{ route('applications.index') }}">Return to real applications</a>
+        @else
+            <a href="{{ route('applications.index', ['demo' => 1]) }}">View synthetic demo applications for ML testing</a>
+        @endif
+    </p>
+@endif
 <x-search-filter>
     <x-slot:search>
         <div class="field"><label>Search</label><input name="search" value="{{ request('search') }}" placeholder="Name or barangay"></div>
@@ -16,7 +25,7 @@
         <tbody>
         @forelse($applications as $application)
             <tr>
-                <td>{{ $application->full_name }}</td>
+                <td>{{ $application->full_name }} @if($application->is_synthetic)<span class="badge badge-pending">SYNTHETIC DEMO</span>@endif</td>
                 <td>{{ $application->barangay }}</td>
                 <td>{{ $application->classification?->name ?? 'N/A' }}</td>
                 <td><x-status-badge :status="$application->status" /></td>

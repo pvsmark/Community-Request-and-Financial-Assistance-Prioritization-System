@@ -15,6 +15,7 @@ class AiModel extends Model
             'accuracy' => 'decimal:4',
             'macro_f1' => 'decimal:4',
             'is_active' => 'boolean',
+            'is_demo' => 'boolean',
             'trained_at' => 'datetime',
         ];
     }

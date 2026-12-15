@@ -11,7 +11,7 @@ class AiTrainingRecord extends Model
 
     protected function casts(): array
     {
-        return ['features' => 'array'];
+        return ['features' => 'array', 'is_synthetic' => 'boolean'];
     }
 
     public function application(): BelongsTo

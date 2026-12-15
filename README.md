@@ -170,3 +170,27 @@ automatically approve, deny or allocate assistance.
 
 See [Phase 2 setup, validation and caveats](docs/phase2-sqlite-ml.md) for the
 full workflow, Python virtual-environment setup and limitations.
+
+
+### Local synthetic dataset for Phase 2 testing
+
+To exercise the end-to-end ML flow without using real applicants,
+run on a local SQLite database:
+
+    php artisan migrate
+    php artisan db:seed --class=DemoAiTrainingSeeder
+    php artisan ai:train-priority --demo
+
+This generates 80 **fabricated, clearly marked** applications (20 per priority
+level). The demo seeder is restricted to local/testing SQLite, and no generated
+label is presented as an actual human review. Real-mode training always excludes
+synthetic records.
+
+After local demo training, enable inference in .env using both
+AI_ML_ENABLED=true and AI_ML_DEMO_MODE=true, clear configuration with
+php artisan optimize:clear, and navigate to Applications -> View synthetic
+demo applications for ML testing. Synthetic models can only score synthetic
+applications and cannot approve applicants or allocate funds.
+
+The model metrics from this dataset do not establish real-world accuracy.
+See docs/phase2-sqlite-ml.md for all operational guardrails.

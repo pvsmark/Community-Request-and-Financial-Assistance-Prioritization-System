@@ -14,6 +14,7 @@ class BeneficiaryApplication extends Model
             'birthdate' => 'date',
             'reviewed_at' => 'datetime',
             'monthly_income' => 'decimal:2',
+            'is_synthetic' => 'boolean',
         ];
     }
 
