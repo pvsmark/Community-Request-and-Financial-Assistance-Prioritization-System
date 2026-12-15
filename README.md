@@ -7,7 +7,7 @@ Local Laravel application for managing community assistance requests, beneficiar
 - PHP 8.2+
 - Laravel 12
 - Composer
-- SQLite for local development
+- MySQL 8+ for application data (SQLite in-memory for automated tests)
 - Vite 7 with the Laravel Vite plugin
 - Tailwind CSS 4
 - PHPUnit 11
@@ -138,3 +138,26 @@ git config user.email "codillaarjun07@gmail.com"
 - Distribution and release tracking
 - User, settings, audit log, and backup tools
 - Beneficiary dashboard, application status, assistance history, release status, notifications, and profile
+
+
+## Phase 1: MySQL and AI foundation
+
+This stage prepares four database tables: `ai_models`, `ai_priority_recommendations`, `human_review_decisions`, and `ai_training_records`. No trained machine-learning model or inference is included yet. The existing fixed-rule PHP scoring continues to operate during the transition.
+
+Create the database before migrating:
+
+```sql
+CREATE DATABASE community_assistance CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Copy `.env.example` to `.env`, configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`, and ensure PHP's `pdo_mysql` extension is enabled.
+
+```powershell
+php artisan optimize:clear
+php artisan migrate --seed
+php artisan test
+```
+
+Do not use `migrate:fresh` on an existing database with important data. SQLite records are not automatically migrated into MySQL. The existing backup controller only supports real SQLite backups and must be updated before using MySQL backups in production.
+
+Priority labels are Low, Moderate, High, Very High. Their numeric score thresholds have not been defined by the capstone paper and must be agreed with LGU staff. Approval status is not automatically a priority label. Training examples should require explicit human-reviewed priority labels; manually seeded sample scores are not validated real-world machine-learning training data.
