@@ -194,3 +194,48 @@ applications and cannot approve applicants or allocate funds.
 
 The model metrics from this dataset do not establish real-world accuracy.
 See docs/phase2-sqlite-ml.md for all operational guardrails.
+
+## PHP-native ML upgrade (stacked feature branch)
+
+Phase 2 now includes native PHP CART Decision Tree and Random Forest classifiers;
+Python, scikit-learn, virtual environments, and `.joblib` files are not used by
+the new training/inference path. Existing Python model artifacts are not
+compatible and must be retrained in PHP.
+
+**Real-world training data cannot be manufactured by a seeder.** A valid real
+training label is an explicit, reasoned assessment of a genuine application
+that has been independently verified by a different authorized Admin. Existing
+`@example.test` records and all synthetic/demo applications are excluded.
+
+### Collect real training data
+
+1. Receive actual beneficiary applications and supporting evidence through
+   normal authorized channels, following local privacy and retention rules.
+2. Log in as Staff/Admin; on Applications -> View, record a priority category
+   and a substantive human rationale under Human Priority Review.
+3. Another Admin, not the author of that label, must inspect the real evidence
+   and use **Verify Label for Real ML Training** with a separate rationale.
+4. The app then marks the priority label Verified. Existing feature snapshots
+   are included only after this independent verification.
+5. Use `php artisan ai:training-status` to inspect counts, and
+   `php artisan ai:export-real-training` to export private deidentified JSONL.
+6. Once at least 100 distinct independently verified applications cover at
+   least two priority labels with at least four examples in each present
+   category, run `php artisan ai:train-priority` (no `--demo`).
+7. Compare holdout macro-F1, per-class recall, and accuracy. Do not enable
+   operational recommendations until LGU policy owners validate rubric
+   consistency, subgroup fairness, representativeness and external results.
+
+### Safe model training and inference
+
+The training and inference commands use the PHP CLI and Laravel Eloquent, with
+JSON model files stored in `storage/app/private/ml/models`. The current
+rule-based score still controls existing master-list and allotment workflow;
+ML predicts *only an advisory category*.
+
+For a *separate*, local-only functionality check, the existing
+`DemoAiTrainingSeeder` and `php artisan ai:train-priority --demo` are available.
+These are synthetic examples only, never real applicant data, and cannot
+satisfy the real-model training gate.
+
+See [Real label collection and audit requirements](docs/php-real-training.md).

@@ -9,6 +9,7 @@ use App\Services\PhpMl\ClassificationTree;
 use App\Services\PhpMl\FeatureVector;
 use App\Services\PhpMl\ModelCodec;
 use App\Services\PhpMl\RandomForest;
+use App\Services\RealTrainingDataPolicy;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Random\Engine\Mt19937;
@@ -48,10 +49,7 @@ final class AiTrainingService
                 if ($record->application === null || $record->review === null) {
                     return false;
                 }
-                $email = strtolower(trim((string) $record->application->email));
-                if ($email === '' || str_ends_with($email, '.test')
-                    || str_ends_with($email, '.invalid')
-                    || str_ends_with($email, '.example')) {
+                if (! RealTrainingDataPolicy::eligibleApplication($record->application)) {
                     return false;
                 }
                 return $record->target_priority_level === $record->review->final_priority_level
@@ -133,7 +131,7 @@ final class AiTrainingService
         }
 
         $records = $this->eligibleRecords($demo);
-        $min = max(20, (int) config('ai.min_training_records'));
+        $min = max($demo ? 20 : 100, (int) config('ai.min_training_records'));
         if ($records->count() < $min) {
             throw new RuntimeException($demo
                 ? "Only {$records->count()} synthetic samples available; {$min} required."
