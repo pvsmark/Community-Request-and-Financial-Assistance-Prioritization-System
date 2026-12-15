@@ -64,6 +64,8 @@ Route::middleware(['auth', 'role:Admin,Staff'])->group(function () {
 });
 
 Route::middleware(['auth', 'role:Admin'])->group(function () {
+    Route::post('/applications/{application}/priority-review/{review}/verify', [AiPriorityController::class, 'verify'])
+        ->name('applications.priority-review.verify');
     Route::resource('users', UserController::class);
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SettingsController::class, 'store'])->name('settings.store');

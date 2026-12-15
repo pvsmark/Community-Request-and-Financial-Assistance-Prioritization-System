@@ -53,6 +53,11 @@ class BeneficiaryApplication extends Model
         return $this->hasMany(AiTrainingRecord::class);
     }
 
+    public function latestPriorityReview()
+    {
+        return $this->hasOne(HumanReviewDecision::class)->latestOfMany();
+    }
+
     public function getFullNameAttribute(): string
     {
         return trim($this->first_name . ' ' . ($this->middle_name ? $this->middle_name . ' ' : '') . $this->last_name . ' ' . ($this->suffix ?? ''));

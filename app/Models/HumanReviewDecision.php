@@ -12,7 +12,10 @@ class HumanReviewDecision extends Model
 
     protected function casts(): array
     {
-        return ['reviewed_at' => 'datetime'];
+        return [
+            'reviewed_at' => 'datetime',
+            'verified_at' => 'datetime',
+        ];
     }
 
     public function application(): BelongsTo
@@ -28,6 +31,11 @@ class HumanReviewDecision extends Model
     public function recommendation(): BelongsTo
     {
         return $this->belongsTo(AiPriorityRecommendation::class, 'ai_priority_recommendation_id');
+    }
+
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
     }
 
     public function trainingRecord(): HasOne

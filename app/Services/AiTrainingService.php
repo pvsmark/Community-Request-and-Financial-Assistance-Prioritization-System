@@ -5,153 +5,313 @@ namespace App\Services;
 use App\Enums\PriorityLevel;
 use App\Models\AiModel;
 use App\Models\AiTrainingRecord;
+use App\Services\PhpMl\ClassificationTree;
+use App\Services\PhpMl\FeatureVector;
+use App\Services\PhpMl\ModelCodec;
+use App\Services\PhpMl\RandomForest;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use RuntimeException;
-use Symfony\Component\Process\Process;
-use Throwable;
 
-class AiTrainingService
+/**
+ * Train only on actual human-labelled and independently verified application records.
+ * Synthetic mode is explicitly separated and never becomes real ground truth.
+ */
+final class AiTrainingService
 {
-    /**
-     * Normal mode trains ONLY from real human-reviewed, non-synthetic records.
-     * Demo mode is an explicit local-only opt-in and never mixes with real labels.
-     */
-    public function train(bool $demo = false): array
+    public function eligibleRecords(bool $demo = false): Collection
     {
-        if ($demo && ! app()->environment(['local', 'testing'])) {
-            throw new RuntimeException('Synthetic training is permitted only in local/testing environments.');
-        }
-
-        $query = AiTrainingRecord::query()
+        $records = AiTrainingRecord::query()
+            ->with(['application', 'review'])
             ->where('is_synthetic', $demo)
-            ->whereHas('application', fn ($application) => $application->where('is_synthetic', $demo));
-
-        if ($demo) {
-            $query->whereHas('review', fn ($review) => $review->whereNull('reviewed_by'));
-        } else {
-            $query->whereHas('review', fn ($review) => $review->whereNotNull('reviewed_by'));
-        }
-
-        $records = $query->orderByDesc('id')
+            ->whereHas('application', fn ($query) => $query->where('is_synthetic', $demo))
+            ->whereHas('review', function ($query) use ($demo): void {
+                if ($demo) {
+                    $query->whereNull('reviewed_by');
+                } else {
+                    $query->whereNotNull('reviewed_by')
+                        ->whereNotNull('reviewed_at')
+                        ->where('verification_status', 'Verified')
+                        ->whereNotNull('verified_by')
+                        ->whereNotNull('verified_at')
+                        ->whereColumn('reviewed_by', '!=', 'verified_by');
+                }
+            })
+            ->orderByDesc('id')
             ->get()
+            ->filter(function (AiTrainingRecord $record) use ($demo): bool {
+                if ($demo) {
+                    return true;
+                }
+                if ($record->application === null || $record->review === null) {
+                    return false;
+                }
+                $email = strtolower(trim((string) $record->application->email));
+                if ($email === '' || str_ends_with($email, '.test')
+                    || str_ends_with($email, '.invalid')
+                    || str_ends_with($email, '.example')) {
+                    return false;
+                }
+                return $record->target_priority_level === $record->review->final_priority_level
+                    && strlen(trim((string) $record->review->reason)) >= 10;
+            })
             ->unique('beneficiary_application_id')
             ->values();
 
-        $minimum = max(20, (int) config('ai.min_training_records'));
-        if ($records->count() < $minimum) {
-            throw new RuntimeException(
-                ($demo
-                    ? "Not enough synthetic demo examples: {$records->count()} available; {$minimum} required. Run php artisan db:seed --class=DemoAiTrainingSeeder."
-                    : "Not enough human-labelled examples: {$records->count()} available; {$minimum} required.")
-            );
+        return $records;
+    }
+
+    public function status(): array
+    {
+        $records = $this->eligibleRecords();
+        $counts = array_fill_keys(PriorityLevel::values(), 0);
+        foreach ($records as $record) {
+            if (array_key_exists($record->target_priority_level, $counts)) {
+                $counts[$record->target_priority_level]++;
+            }
+        }
+
+        return [
+            'eligible_verified_real_applications' => $records->count(),
+            'by_priority_level' => $counts,
+            'pending_verification_reviews' => \App\Models\HumanReviewDecision::query()
+                ->where('verification_status', 'Pending')
+                ->whereNotNull('reviewed_by')
+                ->whereHas('application', fn ($q) => $q->where('is_synthetic', false))
+                ->count(),
+            'synthetic_demo_training_records' => AiTrainingRecord::where('is_synthetic', true)->count(),
+        ];
+    }
+
+    /**
+     * Writes a deidentified JSONL dataset to private local storage.
+     * No real dataset or identifying application details are ever committed to Git.
+     */
+    public function exportVerified(): array
+    {
+        $records = $this->eligibleRecords(false);
+        if ($records->isEmpty()) {
+            throw new RuntimeException('No independently verified real priority labels are available to export.');
+        }
+
+        $directory = storage_path('app/private/ml/datasets');
+        $this->ensureDirectory($directory);
+        $filename = 'verified-real-' . now()->format('Ymd-His') . '-'
+            . bin2hex(random_bytes(3)) . '.jsonl';
+        $target = $directory . DIRECTORY_SEPARATOR . $filename;
+        $handle = fopen($target, 'xb');
+        if ($handle === false) {
+            throw new RuntimeException('Could not create a private training dataset file.');
+        }
+        try {
+            foreach ($records as $record) {
+                $line = json_encode([
+                    'features' => array_combine(
+                        FeatureVector::NAMES,
+                        FeatureVector::fromArray($record->features)
+                    ),
+                    'label' => $record->target_priority_level,
+                    'verified' => true,
+                ], JSON_THROW_ON_ERROR);
+                if (fwrite($handle, $line . "\n") === false) {
+                    throw new RuntimeException('Could not write the private dataset.');
+                }
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        return ['file' => $target, 'count' => $records->count()];
+    }
+
+    public function train(bool $demo = false): array
+    {
+        if ($demo && ! app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Synthetic training is restricted to local/testing environments.');
+        }
+
+        $records = $this->eligibleRecords($demo);
+        $min = max(20, (int) config('ai.min_training_records'));
+        if ($records->count() < $min) {
+            throw new RuntimeException($demo
+                ? "Only {$records->count()} synthetic samples available; {$min} required."
+                : "Only {$records->count()} independently verified real labels available; {$min} required. Run php artisan ai:training-status.");
         }
 
         $counts = $records->countBy('target_priority_level');
-        if ($counts->count() < 2 || $counts->contains(fn ($count) => $count < 3)) {
-            throw new RuntimeException(
-                'Training requires at least two priority labels, with three or more examples of each.'
-            );
+        if ($counts->count() < 2 || $counts->contains(fn ($count) => $count < 4)) {
+            throw new RuntimeException('At least two priority levels with four verified examples per represented class are required.');
         }
 
+        $groups = [];
         foreach ($records as $record) {
             if (! in_array($record->target_priority_level, PriorityLevel::values(), true)) {
-                throw new RuntimeException('Invalid human-reviewed priority label in training records.');
+                throw new RuntimeException('An invalid priority label was found.');
+            }
+            $sample = FeatureVector::fromArray($record->features);
+            $groups[$record->target_priority_level][] = [
+                'sample' => $sample,
+                'label' => $record->target_priority_level,
+            ];
+        }
+
+        // Deterministic stratified holdout: one application cannot appear in both splits.
+        $rng = new Randomizer(new Mt19937(42));
+        $trainRows = $validationRows = [];
+        foreach ($groups as $group) {
+            $group = $rng->shuffleArray($group);
+            $validationCount = max(1, (int) floor(count($group) * 0.25));
+            foreach ($group as $index => $row) {
+                if ($index < $validationCount) {
+                    $validationRows[] = $row;
+                } else {
+                    $trainRows[] = $row;
+                }
             }
         }
+
+        $trainX = array_column($trainRows, 'sample');
+        $trainY = array_column($trainRows, 'label');
+        $validX = array_column($validationRows, 'sample');
+        $validY = array_column($validationRows, 'label');
+        $allX = $records->map(fn (AiTrainingRecord $record) => FeatureVector::fromArray($record->features))->all();
+        $allY = $records->pluck('target_priority_level')->all();
 
         $directory = storage_path('app/private/ml/models');
+        $this->ensureDirectory($directory);
+        $version = now()->format('YmdHis') . '_' . bin2hex(random_bytes(4));
+        $results = [];
+        $artifacts = [];
+
+        foreach (['decision_tree', 'random_forest'] as $type) {
+            $candidate = $this->makeClassifier($type);
+            $candidate->train($trainX, $trainY);
+
+            $predicted = array_map(
+                fn ($sample) => $this->predictLabel($candidate->probabilities($sample)),
+                $validX
+            );
+
+            $metrics = $this->measure($validY, $predicted);
+
+            // Refit the deployment artifact after holdout evaluation.
+            $candidate = $this->makeClassifier($type);
+            $candidate->train($allX, $allY);
+
+            $filename = $type . '_' . $version . ($demo ? '_demo' : '_real') . '.json';
+            $path = $directory . DIRECTORY_SEPARATOR . $filename;
+            $temporary = $path . '.tmp-' . bin2hex(random_bytes(4));
+            $encoding = ModelCodec::encode($type, $candidate->export(), $demo);
+            if (file_put_contents($temporary, $encoding, LOCK_EX) === false || ! rename($temporary, $path)) {
+                @unlink($temporary);
+                throw new RuntimeException('Unable to save PHP model artifact.');
+            }
+            $artifacts[$type] = $filename;
+            $results[] = [
+                'model_type' => $type,
+                'model_file' => $filename,
+                'accuracy' => round($metrics['accuracy'], 4),
+                'macro_f1' => round($metrics['macro_f1'], 4),
+                'training_count' => count($allY),
+                'validation_count' => count($validY),
+                'per_class_recall' => $metrics['per_class_recall'],
+            ];
+        }
+
+        usort($results, static fn ($a, $b) =>
+            ($b['macro_f1'] <=> $a['macro_f1'])
+            ?: ($b['accuracy'] <=> $a['accuracy'])
+            ?: strcmp($a['model_type'], $b['model_type'])
+        );
+        $selected = $results[0]['model_type'];
+
+        DB::transaction(function () use ($records, $results, $selected, $demo, $version): void {
+            AiModel::query()->where('is_demo', $demo)->where('is_active', true)->update(['is_active' => false]);
+            foreach ($results as $model) {
+                AiModel::create([
+                    'model_type' => $model['model_type'],
+                    'version' => $version,
+                    'model_file' => $model['model_file'],
+                    'accuracy' => $model['accuracy'],
+                    'macro_f1' => $model['macro_f1'],
+                    'training_count' => $model['training_count'],
+                    'validation_count' => $model['validation_count'],
+                    'is_demo' => $demo,
+                    'is_active' => $model['model_type'] === $selected,
+                    'trained_at' => now(),
+                ]);
+            }
+            AiTrainingRecord::whereIn('id', $records->pluck('id'))
+                ->update(['training_batch' => $version]);
+        });
+
+        return [
+            'version' => $version,
+            'engine' => 'PHP CART + Random Forest (no Python)',
+            'dataset_source' => $demo ? 'synthetic_test_only' : 'independently_verified_real_applications',
+            'selected_model_type' => $selected,
+            'label_counts' => $counts->all(),
+            'models' => $results,
+            'advisory_only' => true,
+        ];
+    }
+
+    private function ensureDirectory(string $directory): void
+    {
         if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
-            throw new RuntimeException('Unable to create the private model storage directory.');
+            throw new RuntimeException('Unable to create private ML storage directory.');
         }
+    }
 
-        $input = tempnam(sys_get_temp_dir(), 'ai-training-');
-        if ($input === false) {
-            throw new RuntimeException('Unable to create a temporary training dataset.');
+    private function makeClassifier(string $type): ClassificationTree|RandomForest
+    {
+        return $type === 'decision_tree'
+            ? new ClassificationTree(maxDepth: 6, minLeaf: 3)
+            : new RandomForest(estimators: 60, maxDepth: 8, minLeaf: 3);
+    }
+
+    private function predictLabel(array $probabilities): string
+    {
+        arsort($probabilities);
+        return (string) array_key_first($probabilities);
+    }
+
+    private function measure(array $actual, array $predicted): array
+    {
+        $total = count($actual);
+        $correct = 0;
+        $labels = array_unique($actual);
+        $f1 = $recalls = [];
+        foreach ($actual as $i => $label) {
+            if ($label === $predicted[$i]) {
+                $correct++;
+            }
         }
-
-        try {
-            $lines = $records->map(static function (AiTrainingRecord $record): string {
-                return json_encode([
-                    'features' => $record->features,
-                    'label' => $record->target_priority_level,
-                ], JSON_THROW_ON_ERROR);
-            })->implode("\n");
-
-            if (file_put_contents($input, $lines . "\n") === false) {
-                throw new RuntimeException('Unable to write the temporary training dataset.');
-            }
-
-            $process = new Process([
-                (string) config('ai.python'),
-                base_path('ml/priority_model.py'),
-                'train',
-                '--input',
-                $input,
-                '--output-dir',
-                $directory,
-            ]);
-            $process->setTimeout(180);
-            try {
-                $process->run();
-            } catch (Throwable $exception) {
-                throw new RuntimeException('Python could not be started. Check AI_PYTHON_EXECUTABLE.', 0, $exception);
-            }
-
-            if (! $process->isSuccessful()) {
-                throw new RuntimeException(
-                    'Python training failed: ' . trim($process->getErrorOutput())
-                );
-            }
-
-            $report = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
-            $models = $report['models'] ?? null;
-            $selected = $report['selected_model_type'] ?? null;
-            $version = $report['version'] ?? null;
-            if (! is_array($models) || count($models) !== 2 ||
-                ! is_string($version) || ! preg_match('/\A[A-Za-z0-9_]+\z/D', $version) ||
-                ! in_array($selected, ['decision_tree', 'random_forest'], true)) {
-                throw new RuntimeException('Python returned invalid model training metadata.');
-            }
-
-            $types = array_column($models, 'model_type');
-            sort($types);
-            if ($types !== ['decision_tree', 'random_forest']) {
-                throw new RuntimeException('Both required algorithms must be trained.');
-            }
-
-            DB::transaction(function () use ($models, $selected, $version, $records, $directory, $demo): void {
-                foreach ($models as $model) {
-                    $filename = $model['model_file'] ?? '';
-                    if (! is_string($filename) ||
-                        ! preg_match('/\A[A-Za-z0-9_-]+\.joblib\z/D', $filename) ||
-                        ! is_file($directory . DIRECTORY_SEPARATOR . $filename)) {
-                        throw new RuntimeException('Model artifact is missing or has an invalid filename.');
-                    }
+        foreach ($labels as $label) {
+            $tp = $fp = $fn = 0;
+            foreach ($actual as $i => $truth) {
+                $guess = $predicted[$i];
+                if ($truth === $label && $guess === $label) {
+                    $tp++;
+                } elseif ($truth !== $label && $guess === $label) {
+                    $fp++;
+                } elseif ($truth === $label && $guess !== $label) {
+                    $fn++;
                 }
-
-                AiModel::query()->where('is_demo', $demo)->where('is_active', true)->update(['is_active' => false]);
-                foreach ($models as $model) {
-                    AiModel::create([
-                        'model_type' => $model['model_type'],
-                        'version' => $version,
-                        'model_file' => $model['model_file'],
-                        'accuracy' => $model['accuracy'],
-                        'macro_f1' => $model['macro_f1'],
-                        'training_count' => $model['training_count'],
-                        'validation_count' => $model['validation_count'],
-                        'is_active' => $model['model_type'] === $selected,
-                        'is_demo' => $demo,
-                        'trained_at' => now(),
-                    ]);
-                }
-
-                AiTrainingRecord::query()->whereIn('id', $records->pluck('id'))
-                    ->update(['training_batch' => $version]);
-            });
-
-            return $report;
-        } finally {
-            @unlink($input);
+            }
+            $precision = $tp + $fp > 0 ? $tp / ($tp + $fp) : 0;
+            $recall = $tp + $fn > 0 ? $tp / ($tp + $fn) : 0;
+            $recalls[$label] = round($recall, 4);
+            $f1[] = $precision + $recall > 0
+                ? 2 * $precision * $recall / ($precision + $recall)
+                : 0;
         }
+        return [
+            'accuracy' => $total ? $correct / $total : 0,
+            'macro_f1' => $f1 ? array_sum($f1) / count($f1) : 0,
+            'per_class_recall' => $recalls,
+        ];
     }
 }

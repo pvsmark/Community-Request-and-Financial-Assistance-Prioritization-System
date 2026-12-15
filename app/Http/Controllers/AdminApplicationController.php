@@ -22,7 +22,7 @@ class AdminApplicationController extends Controller
     {
         // Real applications remain the default view; demo examples are explicitly opt-in.
         $demoView = app()->environment(['local', 'testing']) && $request->boolean('demo');
-        $query = BeneficiaryApplication::with('classification', 'reviewer')
+        $query = BeneficiaryApplication::with('classification', 'reviewer', 'latestPriorityReview')
             ->where('is_synthetic', $demoView);
 
         $query->when($request->search, function ($q, $search) {

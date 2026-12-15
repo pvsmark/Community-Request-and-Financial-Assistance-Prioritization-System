@@ -69,6 +69,10 @@
     <p class="muted">Staff or Admin may assign an explicit priority label. This is separate from approving or rejecting assistance.</p>
     @if($latestPriorityReview)
         <p><strong>Latest human priority:</strong> {{ $latestPriorityReview->final_priority_level }}</p>
+        <p><strong>Training label verification:</strong> {{ $latestPriorityReview->verification_status }}</p>
+        @if($latestPriorityReview->verification_status === 'Verified')
+            <p><strong>Independently verified:</strong> {{ $latestPriorityReview->verified_at?->format('M d, Y H:i') }}</p>
+        @endif
         @if($application->is_synthetic && $latestPriorityReview->reviewed_by === null)
             <p><strong>Label source:</strong> SYNTHETIC DEMO GENERATOR — not reviewed by a staff member.</p>
         @else
@@ -80,6 +84,25 @@
         <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
     @if(! $application->is_synthetic)
+    @if(auth()->user()->hasRole('Admin') && $latestPriorityReview
+        && $latestPriorityReview->verification_status === 'Pending'
+        && $latestPriorityReview->reviewed_by !== auth()->id())
+        <div class="note">
+            <strong>Independent training-label verification (Admin)</strong>
+            <p>Confirm the actual application and supporting evidence. This is a second review, not a model-generated label.</p>
+            <form method="POST" action="{{ route('applications.priority-review.verify', [$application, $latestPriorityReview]) }}">
+                @csrf
+                <div class="field">
+                    <label><input type="checkbox" name="evidence_checked" value="1" required> I checked genuine applicant evidence and the staff review rationale.</label>
+                </div>
+                <div class="field">
+                    <label for="verification_note">Independent verification rationale</label>
+                    <textarea id="verification_note" name="verification_note" minlength="20" maxlength="2000" required></textarea>
+                </div>
+                <button class="btn btn-primary" type="submit">Verify Label for Real ML Training</button>
+            </form>
+        </div>
+    @endif
     <form method="POST" action="{{ route('applications.priority-review', $application) }}">
         @csrf
         <div class="field">
