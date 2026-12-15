@@ -14,6 +14,7 @@ class BeneficiaryApplication extends Model
             'birthdate' => 'date',
             'reviewed_at' => 'datetime',
             'monthly_income' => 'decimal:2',
+            'is_synthetic' => 'boolean',
         ];
     }
 
@@ -35,6 +36,26 @@ class BeneficiaryApplication extends Model
     public function user()
     {
         return $this->hasOne(User::class);
+    }
+
+    public function aiPriorityRecommendations()
+    {
+        return $this->hasMany(AiPriorityRecommendation::class);
+    }
+
+    public function humanReviewDecisions()
+    {
+        return $this->hasMany(HumanReviewDecision::class);
+    }
+
+    public function aiTrainingRecords()
+    {
+        return $this->hasMany(AiTrainingRecord::class);
+    }
+
+    public function latestPriorityReview()
+    {
+        return $this->hasOne(HumanReviewDecision::class)->latestOfMany();
     }
 
     public function getFullNameAttribute(): string

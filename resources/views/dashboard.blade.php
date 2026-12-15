@@ -25,6 +25,7 @@
     ];
     if (auth()->user()?->role?->name === 'Admin') {
         $tiles = array_merge($tiles, [
+            ['AI Models', 'Training readiness and deployment reviews', route('ai.models.index'), 'analytics', 'tile-mid tile-blue'],
             ['Users', 'Accounts and roles', route('users.index'), 'users', 'tile-small tile-pink'],
             ['Settings', 'System options', route('settings.index'), 'settings', 'tile-small tile-slate'],
             ['Audit Logs', 'User activity history', route('audit.logs.index'), 'audit', 'tile-mid tile-teal'],

@@ -16,11 +16,12 @@ class AnalyticsController extends Controller
     {
         $totalBudget = (float) Allotment::sum('budget');
         $releasedAssistance = (float) Distribution::where('release_status', 'Released')->sum('released_amount');
-        $approvedApplications = BeneficiaryApplication::where('status', 'Approved')->count();
-        $totalApplications = BeneficiaryApplication::count();
+        $approvedApplications = BeneficiaryApplication::where('is_synthetic', false)->where('status', 'Approved')->count();
+        $totalApplications = BeneficiaryApplication::where('is_synthetic', false)->count();
         $totalBeneficiaries = Beneficiary::count();
 
         $applicationsByStatus = BeneficiaryApplication::query()
+            ->where('is_synthetic', false)
             ->get()
             ->groupBy('status')
             ->map->count();
@@ -36,6 +37,7 @@ class AnalyticsController extends Controller
             ->map->count();
 
         $applicationsByClassification = BeneficiaryApplication::with('classification')
+            ->where('is_synthetic', false)
             ->get()
             ->groupBy(fn ($application) => $application->classification?->name ?? 'Unclassified')
             ->map->count();
@@ -46,6 +48,7 @@ class AnalyticsController extends Controller
             ->map(fn ($items) => round((float) $items->sum('budget'), 2));
 
         $applicationsByMonth = BeneficiaryApplication::query()
+            ->where('is_synthetic', false)
             ->oldest()
             ->get()
             ->groupBy(fn ($application) => $application->created_at->format('M Y'))
@@ -57,9 +60,9 @@ class AnalyticsController extends Controller
             'budgetUtilization' => $totalBudget > 0 ? round(($releasedAssistance / $totalBudget) * 100, 1) : 0,
             'totalBeneficiaries' => $totalBeneficiaries,
             'totalProjects' => Allotment::count(),
-            'pendingApplications' => BeneficiaryApplication::where('status', 'Pending')->count(),
+            'pendingApplications' => BeneficiaryApplication::where('is_synthetic', false)->where('status', 'Pending')->count(),
             'approvedApplications' => $approvedApplications,
-            'rejectedApplications' => BeneficiaryApplication::where('status', 'Rejected')->count(),
+            'rejectedApplications' => BeneficiaryApplication::where('is_synthetic', false)->where('status', 'Rejected')->count(),
             'approvalRate' => $totalApplications > 0 ? round(($approvedApplications / $totalApplications) * 100, 1) : 0,
             'pendingReleases' => Distribution::where('release_status', 'Pending')->count(),
             'forVerificationReleases' => Distribution::where('release_status', 'For Verification')->count(),

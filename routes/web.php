@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\AdminApplicationController;
+use App\Http\Controllers\AiPriorityController;
+use App\Http\Controllers\AiModelManagementController;
+use App\Http\Controllers\AiSandboxController;
 use App\Http\Controllers\AllotmentController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AuditLogController;
@@ -48,6 +51,8 @@ Route::middleware(['auth', 'role:Admin,Staff'])->group(function () {
     Route::get('/applications/{application}/document', [AdminApplicationController::class, 'document'])->name('applications.document');
     Route::post('/applications/{application}/approve', [AdminApplicationController::class, 'approve'])->name('applications.approve');
     Route::post('/applications/{application}/reject', [AdminApplicationController::class, 'reject'])->name('applications.reject');
+    Route::post('/applications/{application}/ai-recommend', [AiPriorityController::class, 'recommend'])->name('applications.ai-recommend');
+    Route::post('/applications/{application}/priority-review', [AiPriorityController::class, 'review'])->name('applications.priority-review');
 
     Route::resource('master-list', MasterListController::class)->parameters(['master-list' => 'masterList']);
     Route::post('/allotments/{allotment}/beneficiaries', [AllotmentController::class, 'addBeneficiaries'])->name('allotments.beneficiaries.add');
@@ -61,6 +66,15 @@ Route::middleware(['auth', 'role:Admin,Staff'])->group(function () {
 });
 
 Route::middleware(['auth', 'role:Admin'])->group(function () {
+    Route::get('/ai/models', [AiModelManagementController::class, 'index'])->name('ai.models.index');
+    Route::post('/ai/models/research/prepare', [AiSandboxController::class, 'prepare'])->name('ai.research.prepare');
+    Route::post('/ai/models/research/predict', [AiSandboxController::class, 'predict'])->name('ai.research.predict');
+    Route::post('/ai/models/{model}/research/authorize', [AiSandboxController::class, 'authorize'])->name('ai.research.authorize');
+    Route::post('/ai/models/{model}/research/pause', [AiSandboxController::class, 'pause'])->name('ai.research.pause');
+    Route::post('/ai/models/{model}/activate', [AiModelManagementController::class, 'activate'])->name('ai.models.activate');
+    Route::post('/ai/models/{model}/deactivate', [AiModelManagementController::class, 'deactivate'])->name('ai.models.deactivate');
+    Route::post('/applications/{application}/priority-review/{review}/verify', [AiPriorityController::class, 'verify'])
+        ->name('applications.priority-review.verify');
     Route::resource('users', UserController::class);
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SettingsController::class, 'store'])->name('settings.store');
