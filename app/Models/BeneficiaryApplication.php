@@ -37,6 +37,21 @@ class BeneficiaryApplication extends Model
         return $this->hasOne(User::class);
     }
 
+    public function aiPriorityRecommendations()
+    {
+        return $this->hasMany(AiPriorityRecommendation::class, 'beneficiary_application_id');
+    }
+
+    public function humanReviewDecisions()
+    {
+        return $this->hasMany(HumanReviewDecision::class, 'beneficiary_application_id');
+    }
+
+    public function aiTrainingRecords()
+    {
+        return $this->hasMany(AiTrainingRecord::class, 'beneficiary_application_id');
+    }
+
     public function getFullNameAttribute(): string
     {
         return trim($this->first_name . ' ' . ($this->middle_name ? $this->middle_name . ' ' : '') . $this->last_name . ' ' . ($this->suffix ?? ''));

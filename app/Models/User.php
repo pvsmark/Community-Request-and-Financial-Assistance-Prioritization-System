@@ -75,6 +75,11 @@ class User extends Authenticatable
         return $this->hasMany(Notification::class);
     }
 
+    public function humanReviewDecisions()
+    {
+        return $this->hasMany(HumanReviewDecision::class, 'reviewed_by');
+    }
+
     public function getFullNameAttribute(): string
     {
         return trim(($this->first_name ?? '') . ' ' . ($this->last_name ?? '')) ?: $this->name;
