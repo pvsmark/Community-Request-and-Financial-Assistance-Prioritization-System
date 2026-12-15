@@ -72,9 +72,14 @@ final class AiTrainingService
             'eligible_verified_real_applications' => $records->count(),
             'by_priority_level' => $counts,
             'pending_verification_reviews' => \App\Models\HumanReviewDecision::query()
-                ->where('verification_status', 'Pending')
-                ->whereNotNull('reviewed_by')
-                ->whereHas('application', fn ($q) => $q->where('is_synthetic', false))
+                ->with('application')
+                ->orderByDesc('id')
+                ->get()
+                ->unique('beneficiary_application_id')
+                ->filter(fn ($review) => $review->verification_status === 'Pending'
+                    && $review->reviewed_by !== null
+                    && $review->application !== null
+                    && RealTrainingDataPolicy::eligibleApplication($review->application))
                 ->count(),
             'synthetic_demo_training_records' => AiTrainingRecord::where('is_synthetic', true)->count(),
         ];
@@ -100,6 +105,7 @@ final class AiTrainingService
         if ($handle === false) {
             throw new RuntimeException('Could not create a private training dataset file.');
         }
+        @chmod($target, 0600);
         try {
             foreach ($records as $record) {
                 $line = json_encode([
@@ -203,6 +209,7 @@ final class AiTrainingService
                 @unlink($temporary);
                 throw new RuntimeException('Unable to save PHP model artifact.');
             }
+            @chmod($path, 0600);
             $artifacts[$type] = $filename;
             $results[] = [
                 'model_type' => $type,
