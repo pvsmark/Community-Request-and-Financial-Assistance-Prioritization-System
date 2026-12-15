@@ -20,7 +20,10 @@ class AdminApplicationController extends Controller
 {
     public function index(Request $request)
     {
-        $query = BeneficiaryApplication::with('classification', 'reviewer');
+        // Real applications remain the default view; demo examples are explicitly opt-in.
+        $demoView = app()->environment(['local', 'testing']) && $request->boolean('demo');
+        $query = BeneficiaryApplication::with('classification', 'reviewer')
+            ->where('is_synthetic', $demoView);
 
         $query->when($request->search, function ($q, $search) {
             $q->where(function ($nested) use ($search) {
@@ -48,11 +51,17 @@ class AdminApplicationController extends Controller
         return view('applications.show', [
             'application' => $application,
             'score' => $scoring->scoreApplication($application),
+            'mlRecommendation' => $application->aiPriorityRecommendations()->with('model')->latest('generated_at')->first(),
+            'latestPriorityReview' => $application->humanReviewDecisions()->with('reviewer')->latest('reviewed_at')->first(),
         ]);
     }
 
     public function approve(BeneficiaryApplication $application, AiPrioritizationService $scoring)
     {
+        if ($application->is_synthetic) {
+            return back()->with('info', 'Synthetic demo applications cannot be approved or added to the master list.');
+        }
+
         if ($application->status === 'Approved') {
             return back()->with('info', 'This application is already approved.');
         }
@@ -132,6 +141,10 @@ class AdminApplicationController extends Controller
 
     public function reject(Request $request, BeneficiaryApplication $application)
     {
+        if ($application->is_synthetic) {
+            return back()->with('info', 'Synthetic demo applications cannot be rejected as real cases.');
+        }
+
         $data = $request->validate([
             'remarks' => ['required', 'string', 'max:2000'],
         ]);

@@ -84,7 +84,7 @@ Use `php artisan migrate:fresh --seed` when you want to reset the local dummy da
 
 ## Rule-Based AI Beneficiary Suggestions
 
-The beneficiary suggestion feature is implemented as a **Rule-Based AI**. It uses transparent, predefined decision rules to calculate a beneficiary priority score. It does not use an external AI API, machine learning model, or large language model.
+The existing beneficiary approval and allotment scoring remains **rule-based**. It uses transparent, predefined decision rules to calculate a beneficiary priority score. Phase 2 adds a separate, optional local trained-model recommendation; the original rule-based score is not automatically replaced.
 
 The Rule-Based AI logic lives in `app/Services/AiPrioritizationService.php` and returns a priority score from 0 to 100.
 
@@ -106,7 +106,7 @@ The final Rule-Based AI score is capped at 100.
 
 Where the score is used:
 
-- Application details show an `AI-Assisted Priority Score` while staff review the submitted request.
+- Application details show the existing rule-based priority score while staff review the submitted request.
 - When an application is approved, the score is saved to the Master List as both `socio_economic_score` and `ai_priority_score`.
 - Allotment details use the saved score to sort approved Master List records as `AI-Assisted Beneficiary Candidates`.
 - When staff add selected candidates to an allotment, the score is copied to the beneficiary record as `priority_score`.
@@ -138,3 +138,59 @@ git config user.email "codillaarjun07@gmail.com"
 - Distribution and release tracking
 - User, settings, audit log, and backup tools
 - Beneficiary dashboard, application status, assistance history, release status, notifications, and profile
+
+## Phase 2: Optional Decision Tree and Random Forest (SQLite)
+
+Phase 2 adds trained priority-category recommendations using local Python/scikit-learn,
+while keeping SQLite as the application database. Both algorithms are trained from
+human-reviewed labels. Application approval/rejection and seeded rule scores are
+**not** automatically treated as machine-learning training targets.
+
+To set up locally (from the Phase 2 feature branch):
+
+1. Install dependencies with `composer install` and `npm install`.
+2. In `.env`, use `DB_CONNECTION=sqlite`. Remove any earlier MySQL `DB_DATABASE`
+   or `DB_URL` values so Laravel uses `database/database.sqlite`.
+3. Create the SQLite database if missing, then run `php artisan migrate`.
+4. Install Python 3.10+ and run `python -m pip install -r ml/requirements.txt`.
+5. Run `php artisan test` and
+   `python -m unittest discover -s ml/tests -v`.
+6. Log in as Admin or Staff and record explicit human priority labels with reasons
+   on the application details screen.
+7. Once at least 20 **different** applications have valid human-reviewed labels
+   covering at least two classes, run `php artisan ai:train-priority`.
+8. Review holdout accuracy and macro F1, then enable `AI_ML_ENABLED=true` and run
+   `php artisan optimize:clear` to permit advisory predictions.
+
+The existing rule-based scores continue to drive approval master-list values and
+allotment ordering. The ML classifier predicts a **priority category** and class
+probability, not an independently validated numeric benefit-allocation score.
+Only staff/admin may label applications or request ML predictions. Results never
+automatically approve, deny or allocate assistance.
+
+See [Phase 2 setup, validation and caveats](docs/phase2-sqlite-ml.md) for the
+full workflow, Python virtual-environment setup and limitations.
+
+
+### Local synthetic dataset for Phase 2 testing
+
+To exercise the end-to-end ML flow without using real applicants,
+run on a local SQLite database:
+
+    php artisan migrate
+    php artisan db:seed --class=DemoAiTrainingSeeder
+    php artisan ai:train-priority --demo
+
+This generates 80 **fabricated, clearly marked** applications (20 per priority
+level). The demo seeder is restricted to local/testing SQLite, and no generated
+label is presented as an actual human review. Real-mode training always excludes
+synthetic records.
+
+After local demo training, enable inference in .env using both
+AI_ML_ENABLED=true and AI_ML_DEMO_MODE=true, clear configuration with
+php artisan optimize:clear, and navigate to Applications -> View synthetic
+demo applications for ML testing. Synthetic models can only score synthetic
+applications and cannot approve applicants or allocate funds.
+
+The model metrics from this dataset do not establish real-world accuracy.
+See docs/phase2-sqlite-ml.md for all operational guardrails.
