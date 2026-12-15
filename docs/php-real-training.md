@@ -56,6 +56,24 @@ Training evaluates both a native PHP Classification Tree (CART/Gini) and
 a bootstrap Random Forest using a disjoint stratified ~25% holdout,
 measuring accuracy, macro-F1, and per-class recall. Each candidate is
 then refitted on all eligible records and saved as a private JSON model.
+
+**Training does not automatically deploy a model.** In the Admin-only
+Dashboard -> AI Models page, the reviewing Admin must record a reference to
+independent external validation, enter a substantial approval rationale,
+and attest that LGU policy owners have approved *advisory* use. The system
+checks that the artifact is a compatible, non-synthetic PHP model and
+records activation in the audit log. A replacement model stays inactive
+until explicitly authorized. Admins may pause active models.
+
+After activation, enable `AI_ML_ENABLED=true` in the server's `.env`
+and run `php artisan config:clear`. The normal Applications -> View
+screen can then generate advisory classifications. No separate demo
+application list or simulated prediction result appears in the staff UI.
+
+This software does **not** itself assess an external report's scientific
+validity, fairness, legal adequacy, consent, or stakeholder approval.
+Those are real human governance responsibilities, not box-checking.
+
 Models predict advisory categories only. Existing rule-based scoring,
 application approvals, and financial allocations do not change.
 

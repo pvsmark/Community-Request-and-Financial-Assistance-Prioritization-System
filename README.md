@@ -139,7 +139,7 @@ git config user.email "codillaarjun07@gmail.com"
 - User, settings, audit log, and backup tools
 - Beneficiary dashboard, application status, assistance history, release status, notifications, and profile
 
-## PHP-native ML upgrade (stacked feature branch)
+## PHP-native ML with reviewed operational deployment
 
 Phase 2 now includes native PHP CART Decision Tree and Random Forest classifiers;
 Python, scikit-learn, virtual environments, and `.joblib` files are not used by
@@ -170,12 +170,22 @@ that has been independently verified by a different authorized Admin. Existing
    operational recommendations until LGU policy owners validate rubric
    consistency, subgroup fairness, representativeness and external results.
 
-### Safe model training and inference
+### Model validation and operational deployment
 
-The training and inference commands use the PHP CLI and Laravel Eloquent, with
-JSON model files stored in `storage/app/private/ml/models`. The current
-rule-based score still controls existing master-list and allotment workflow;
-ML predicts *only an advisory category*.
+The training and inference commands use PHP and Laravel Eloquent, with
+JSON model files stored in `storage/app/private/ml/models`. Training a model
+only creates a **candidate**. A candidate cannot predict for real applicants
+until an Admin reviews the independent validation report and LGU policy
+authorization, then explicitly activates it from **Dashboard -> AI Models**.
+The activation and pause actions are audited, and a newer training run does
+not silently replace an approved model.
+
+Set `AI_ML_ENABLED=true` in the server's environment after governance approval
+and clear cached configuration with `php artisan config:clear`.
+The normal Applications page now contains the advisory AI section; there is
+no synthetic-data navigation in the staff workflow. If no reviewed real model
+is active, the system continues with its existing rule-based score. No
+model prediction approves, rejects, ranks allotment recipients, or transfers funds.
 
 For a *separate*, local-only functionality check, the existing
 `DemoAiTrainingSeeder` and `php artisan ai:train-priority --demo` are available.

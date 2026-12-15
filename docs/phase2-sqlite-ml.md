@@ -30,3 +30,22 @@ Local-only functionality testing may still use:
 
 These artificial records have no real-world validity. Prediction mode
 is controlled by AI_ML_ENABLED and AI_ML_DEMO_MODE, both false by default.
+
+
+## Normal application and deployment workflow
+
+In the native PHP branch, synthetic records are not displayed in the
+Applications page, including when the request contains a demo query
+parameter. The ordinary application review page shows the advisory AI
+panel only when a genuine independently validated model has been
+explicitly approved and activated by an Admin.
+
+A real training run produces **candidate** models only. The Admin-only
+AI Models page displays verification counts and holdout metrics, and
+records documented validation/policy signoff before activating a model.
+Activation and pausing are audited. A new candidate does not automatically
+replace an approved model. The AI_ML_ENABLED flag must also be true.
+
+The generated synthetic dataset remains available for unit/integration
+testing with the --demo command. It never becomes a production dataset
+and cannot justify operational predictions for genuine applicants.
