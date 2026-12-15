@@ -23,3 +23,9 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Local Python ML environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/

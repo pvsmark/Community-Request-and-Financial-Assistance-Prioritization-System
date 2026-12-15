@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminApplicationController;
+use App\Http\Controllers\AiPriorityController;
 use App\Http\Controllers\AllotmentController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AuditLogController;
@@ -48,6 +49,8 @@ Route::middleware(['auth', 'role:Admin,Staff'])->group(function () {
     Route::get('/applications/{application}/document', [AdminApplicationController::class, 'document'])->name('applications.document');
     Route::post('/applications/{application}/approve', [AdminApplicationController::class, 'approve'])->name('applications.approve');
     Route::post('/applications/{application}/reject', [AdminApplicationController::class, 'reject'])->name('applications.reject');
+    Route::post('/applications/{application}/ai-recommend', [AiPriorityController::class, 'recommend'])->name('applications.ai-recommend');
+    Route::post('/applications/{application}/priority-review', [AiPriorityController::class, 'review'])->name('applications.priority-review');
 
     Route::resource('master-list', MasterListController::class)->parameters(['master-list' => 'masterList']);
     Route::post('/allotments/{allotment}/beneficiaries', [AllotmentController::class, 'addBeneficiaries'])->name('allotments.beneficiaries.add');

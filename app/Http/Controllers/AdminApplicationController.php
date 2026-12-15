@@ -48,6 +48,8 @@ class AdminApplicationController extends Controller
         return view('applications.show', [
             'application' => $application,
             'score' => $scoring->scoreApplication($application),
+            'mlRecommendation' => $application->aiPriorityRecommendations()->with('model')->latest('generated_at')->first(),
+            'latestPriorityReview' => $application->humanReviewDecisions()->with('reviewer')->latest('reviewed_at')->first(),
         ]);
     }
 
