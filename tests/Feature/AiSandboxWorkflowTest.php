@@ -93,11 +93,34 @@ class AiSandboxWorkflowTest extends TestCase
 
             $this->actingAs($admin)->post(route('ai.research.predict'), $payload)
                 ->assertRedirect(route('ai.models.index'))
-                ->assertSessionHas('sandboxPrediction', function ($result): bool {
+                ->assertSessionHas('_old_input', function ($values) use ($payload): bool {
+                    return $values['monthly_income'] == $payload['monthly_income']
+                        && $values['household_size'] == $payload['household_size']
+                        && $values['reason_length'] == $payload['reason_length']
+                        && $values['classification'] === $payload['classification']
+                        && $values['employment_status'] === $payload['employment_status'];
+                })
+                ->assertSessionHas('sandboxPrediction', function ($result) use ($payload, $model): bool {
                     return in_array($result['priority_level'] ?? null,
                         ['Low', 'Moderate', 'High', 'Very High'], true)
-                        && ($result['origin'] ?? '') === 'GENERATED SYNTHETIC TRAINING DATA — EXPERIMENTAL';
+                        && ($result['origin'] ?? '') === 'GENERATED SYNTHETIC TRAINING DATA — EXPERIMENTAL'
+                        && $result['submitted_inputs']['monthly_income'] == $payload['monthly_income']
+                        && $result['submitted_inputs']['household_size'] == $payload['household_size']
+                        && $result['submitted_inputs']['classification'] === $payload['classification']
+                        && $result['submitted_inputs']['employment_status'] === $payload['employment_status']
+                        && $result['submitted_inputs']['reason_length'] == $payload['reason_length']
+                        && $result['version'] === $model->version
+                        && $result['model_id'] === $model->id;
                 });
+
+            // The HTML after redirect must reflect the actual submitted values,
+            // not the default PHP 4500/6/120 form values.
+            $this->actingAs($admin)->get(route('ai.models.index'))
+                ->assertOk()
+                ->assertSee('value="4400"', false)
+                ->assertSee('value="150"', false)
+                ->assertSee('Exact inputs used for this prediction')
+                ->assertSee('PHP 4,400.00');
 
             $this->assertSame(0, AiPriorityRecommendation::count());
             $this->assertSame(0, HumanReviewDecision::whereNotNull('reviewed_by')->count());

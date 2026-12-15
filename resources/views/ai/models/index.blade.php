@@ -214,7 +214,8 @@
         <div class="note">
             <h4>Run a hypothetical priority prediction</h4>
             <p>Enter a made-up household profile. This form is not connected to applications,
-               applicants, beneficiary records, approvals, master lists, or fund allocation.</p>
+               applicants, beneficiary records, approvals, master lists, or fund allocation.
+               Your last submitted values will remain in this form so you can compare experiments.</p>
             <form method="POST" action="{{ route('ai.research.predict') }}">
                 @csrf
                 <div class="grid grid-2">
@@ -265,6 +266,15 @@
             <strong>EXPERIMENTAL — TRAINED ONLY ON ARTIFICIAL EXAMPLES</strong>
             <p><strong>Predicted priority:</strong> {{ $prediction['priority_level'] }}</p>
             <p><strong>PHP classifier:</strong> {{ ucwords(str_replace('_', ' ', $prediction['algorithm'])) }}</p>
+            <p><strong>Model version:</strong> {{ $prediction['version'] }} (ID {{ $prediction['model_id'] ?? 'N/A' }})</p>
+            <p><strong>Exact inputs used for this prediction:</strong></p>
+            <ul>
+                <li>Monthly income: PHP {{ number_format((float) ($prediction['submitted_inputs']['monthly_income'] ?? 0), 2) }}</li>
+                <li>Household size: {{ $prediction['submitted_inputs']['household_size'] ?? 'N/A' }}</li>
+                <li>Classification: {{ $prediction['submitted_inputs']['classification'] ?? 'N/A' }}</li>
+                <li>Employment status: {{ $prediction['submitted_inputs']['employment_status'] ?? 'N/A' }}</li>
+                <li>Reason description length: {{ $prediction['submitted_inputs']['reason_length'] ?? 'N/A' }} characters</li>
+            </ul>
             <p class="muted">Uncalibrated class estimates from invented labels (not evidence of real-world suitability):</p>
             @foreach($prediction['probabilities'] as $priorityLevel => $probability)
                 <p>{{ $priorityLevel }}: {{ number_format($probability * 100, 1) }}%</p>

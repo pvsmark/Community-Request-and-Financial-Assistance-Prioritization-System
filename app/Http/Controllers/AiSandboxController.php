@@ -146,6 +146,17 @@ class AiSandboxController extends Controller
             return back()->with('info', 'Could not run the research prediction using the saved PHP model.');
         }
 
+        // Persist the exact inputs alongside the result: without this, the
+        // redirect resets the form to defaults and makes two predictions with
+        // different inputs appear inconsistent.
+        $submittedInputs = [
+            'monthly_income' => $data['monthly_income'],
+            'household_size' => $data['household_size'],
+            'classification' => $data['classification'],
+            'employment_status' => $data['employment_status'],
+            'reason_length' => $data['reason_length'],
+        ];
+
         // Prediction belongs solely to the temporary lab screen. No beneficiary
         // application, review, recommendation, audit prediction or allocation is created.
         return redirect()->route('ai.models.index')->with('sandboxPrediction', [
@@ -153,8 +164,10 @@ class AiSandboxController extends Controller
             'probabilities' => $result['class_probabilities'],
             'algorithm' => $model->model_type,
             'version' => $model->version,
+            'model_id' => $model->id,
+            'submitted_inputs' => $submittedInputs,
             'origin' => 'GENERATED SYNTHETIC TRAINING DATA — EXPERIMENTAL',
-        ]);
+        ])->withInput($submittedInputs);
     }
 
     private function predictWithArtifact(AiModel $model, array $features): array
